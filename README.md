@@ -26,6 +26,7 @@ sleeping server keeps its row and is woken by the update.
   - `token_secret` (password, kept as a local secret, optional)
   - `token` (secret name, optional)
   - `fingerprint` (str, optional)
+  - `pool` (str, optional)
   - `note` (str, optional)
   - `thermal_ssh` (str, optional)
   - `thermal_key` (str, optional)

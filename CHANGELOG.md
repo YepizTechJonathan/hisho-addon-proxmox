@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.1
+
+- An optional resource pool per server: machines Hisho creates there go into it (a token limited to one pool, like the image test's lab, can then create them). Needs Hisho with `hisho create --pool`.
+
 ## 0.7.0
 
 - Safe next to another Hisho: Sign in once names everything after the machine Hisho runs on (user

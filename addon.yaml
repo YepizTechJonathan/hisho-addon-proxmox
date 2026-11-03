@@ -11,7 +11,7 @@ kind: integration
 secret_rotate: Proxmox > Datacenter > Permissions > API Tokens (remove and add the token again)
 title: Proxmox
 description: Your Proxmox servers, their VMs and containers, with start and shutdown, CPU temperatures, a clean server shutdown, and Hisho's updates for each server with an "update now" button.
-version: 0.7.0
+version: 0.7.1
 you_need:
   - "A Proxmox VE server you can reach from the Core machine"
   - "Its admin login (e.g. root@pam) once, so Hisho can make its own limited user and token (and once more if you remove it); or a Proxmox API token made by hand"
@@ -20,6 +20,7 @@ entry_form:                # what the page asks for
   url: "IP address (or full URL if you changed Proxmox's port)"
   token_id: "Token ID (e.g. hisho-kihon@pve!hisho), or its secret's name in Bitwarden"
   token_secret: "Secret (paste it, or its secret's name in Bitwarden)"
+  pool: "Resource pool for new machines (optional)"
   note: "Note"
 entry_label: Proxmox server
 discover:                  # Found on your network: Proxmox's sign-in page on port 8006
@@ -39,11 +40,14 @@ entry_schema:
   token_secret: "password?"  # the Secret Proxmox shows once (kept only on the Core machine)
   token: "secret?"         # instead of the two above: a secret's name holding user@realm!id=secret
   fingerprint: "str?"      # the server certificate's SHA-256 (learned by Test / Add)
+  pool: "str?"             # a resource pool new machines go into (a token limited to a pool can only make VMs there)
   note: "str?"
   thermal_ssh: "str?"      # user@host whose authorized_keys forces `hisho-thermal-guard print` for Core's key
   thermal_key: "str?"      # Core's private key for that (default ~/.ssh/hisho_thermal_ed25519)
   made: "map?"             # what Sign in once made (user, roles, tokens, acl paths; names only), for Remove from Proxmox
 help:
+  pool:
+    say: "Optional. New machines Hisho makes on this server go into this Proxmox resource pool (Datacenter > Permissions > Pools). Needed when the token may only make VMs in one pool, like a test lab's; leave it empty otherwise."
   url:
     label: Proxmox address
     say: "The address you open Proxmox at, like 192.0.2.10. Found on your network fills it in. Just the IP is enough: Hisho assumes https and port 8006. Type the full address only if you changed the port."
