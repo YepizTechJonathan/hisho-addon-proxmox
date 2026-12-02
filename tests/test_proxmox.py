@@ -133,7 +133,7 @@ def test_proxmox_takes_token_id_and_secret_and_test_fills_the_fingerprint(fleet,
     assert "1234-secret" not in addons.config_path("proxmox").read_text()
 
 
-def test_the_proxmox_form_asks_only_for_what_people_have():
+def test_the_proxmox_form_asks_only_for_what_people_have(fleet):
     view = addons.view(addons.get("proxmox"))
     assert list(view["entry_form"]) == ["url", "token_id", "token_secret", "pool", "note"]
     assert "fingerprint" in view["entry_schema"] and "token" in view["entry_schema"]
