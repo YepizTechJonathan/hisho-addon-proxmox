@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.2
+
+- A server that is off on purpose (Hisho put it to sleep, it was turned off from Hisho, or you said you turned it off) shows as asleep or off on purpose, with when, instead of "does not answer"; the headline counts those apart from servers that really stopped answering. Needs Hisho with `resting` (Context.resting); on an older Core nothing changes.
+
 ## 0.7.1
 
 - An optional resource pool per server: machines Hisho creates there go into it (a token limited to one pool, like the image test's lab, can then create them). Needs Hisho with `hisho create --pool`.

@@ -538,3 +538,22 @@ def test_sign_in_once_and_remove_through_core(fleet, pve, monkeypatch, tmp_path)
     assert gone["ok"], gone
     assert "pve1" not in (addons.read_config("proxmox").get("entries") or {})
     assert fake.users == ["root@pam"] and fake.roles == ["Administrator", "PVEAuditor"]
+
+
+def test_a_server_hisho_put_to_sleep_is_asleep_not_a_warning_but_a_crashed_one_still_warns(fleet, monkeypatch, tmp_path):
+    import os
+    from hisho import maintenance
+    px, ctx, _ = _updates_px(fleet, monkeypatch, tmp_path, answers=False)
+    s = addons.summarize(px, ctx)   # not answering, nobody meant it: a warning, as before
+    assert s["state"] == "down" and s["problems"][0]["title"] == "Proxmox server Pve1 does not answer"
+    assert s["headline"].endswith("· 1 not answering")
+    maintenance.mark_asleep(os.environ["HISHO_ROOT"], "pve1", covers=["hashira-ten"], by="hisho idle-sweep")
+    s = addons.summarize(px, ctx)
+    assert s["state"] == "asleep" and s["problems"] == [] and s["resting"][0]["kind"] == "asleep"
+    assert "1 asleep or off on purpose" in s["headline"] and "not answering" not in s["headline"]
+    [sec] = addons.details(px, ctx)
+    assert sec["state"] == "asleep" and sec["facts"][1].startswith("asleep since ")
+    addons.enable("proxmox")
+    addons._summaries["proxmox"] = s
+    [item] = [i for i in addons.attention(os.environ["HISHO_ROOT"]) if "does not answer" in i["title"]]
+    assert item["entry"] == "Pve1"   # still an item (held by the sleep record) so Hisho sees it come back

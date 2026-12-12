@@ -137,14 +137,39 @@ def thermal_problem(name: str, t: dict[str, Any] | None) -> dict[str, Any] | Non
     return None
 
 
+def _resting(ctx: Any, name: str) -> dict[str, Any] | None:
+    """Hisho's word on whether server ``name`` is off on purpose (asleep, or turned off); None on an older Core."""
+    try:
+        return ctx.resting(name) if hasattr(ctx, "resting") else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def rest_fact(rest: dict[str, Any]) -> str:
+    """"asleep since Fri 1:50 PM: Hisho put it to sleep, ..." in the owner's time when Hisho can say it."""
+    when = ""
+    try:
+        from datetime import datetime
+        from hisho import fleet_config
+        when = datetime.fromisoformat(str(rest["since"])).astimezone(fleet_config.owner_tz()).strftime(" since %a %-I:%M %p")
+    except Exception:  # noqa: BLE001
+        pass
+    text = str(rest.get("text") or rest.get("kind") or "off on purpose")
+    head, _, tail = text.partition(":")
+    return f"{head}{when}:{tail}" if tail else head + when
+
+
 def summary(entries: dict[str, dict[str, Any]], ctx: Any) -> dict[str, Any]:
     running = total = 0
-    problems, down = [], 0
+    problems, down, resting = [], 0, 0
     for name, entry in entries.items():
         try:
             guests = _guests(_api(entry, ctx))
         except Exception as exc:  # noqa: BLE001
             down += 1
+            resting += bool(_resting(ctx, name))
+            # still reported when it is off on purpose: Hisho moves it out of the warnings itself (Core's
+            # resting.py) and needs it to see the server come back
             problems.append({"entry": name, "severity": "warn", "title": f"Proxmox server {name} does not answer",
                              "detail": f"Hisho can't reach {server_url(entry['url'])} ({type(exc).__name__}), so it can't "
                                        "show or control the VMs on it. Check the server is on and on the network."})
@@ -157,7 +182,8 @@ def summary(entries: dict[str, dict[str, Any]], ctx: Any) -> dict[str, Any]:
     n = len(entries)
     return {"state": "down" if down == n else "warn" if problems else "ok",
             "headline": f"{n} server{'s' * (n != 1)} · {running} of {total} VMs running"
-                        + (f" · {down} not answering" if down else ""),
+                        + (f" · {resting} asleep or off on purpose" if resting else "")
+                        + (f" · {down - resting} not answering" if down - resting else ""),
             "problems": problems}
 
 
@@ -171,8 +197,10 @@ def details(entries: dict[str, dict[str, Any]], ctx: Any) -> list[dict[str, Any]
             nodes = api.get("/nodes") or []
             guests = _guests(api)
         except Exception as exc:  # noqa: BLE001
-            sections.append({"title": name, "entry": name, "state": "down",
-                             "facts": [server_url(entry["url"]), f"not working: {str(exc)[:200] or type(exc).__name__}"],
+            rest = _resting(ctx, name)
+            sections.append({"title": name, "entry": name, "state": "asleep" if rest else "down",
+                             "facts": [server_url(entry["url"]), rest_fact(rest) if rest
+                                       else f"not working: {str(exc)[:200] or type(exc).__name__}"],
                              "items": _asleep_item(name, busy)})
             continue
         facts = [server_url(entry["url"])] + [
