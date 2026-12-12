@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.1
+
+- Set up updates (and Sign in once as root) keeps root's password once it works, in Hisho's secrets and your password vault, and uses the kept one when Hisho's key has to go back on root; a changed password is asked for again (Jonathan, 2026-12-12, PapaProxmox). Needs Hisho Core with `proxmox_update.prepare(keep=)`; an older Core takes it once, as before.
+
 ## 0.8.0
 
 - Hisho offers "update now" only once it has prepared it (Jonathan, 2026-12-11: "hisho shouldnt offer an update if it

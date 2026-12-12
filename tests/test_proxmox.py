@@ -594,7 +594,7 @@ def test_a_server_not_set_up_offers_set_up_updates_instead_of_update_now(fleet, 
     assert [a["id"] for a in row["actions"]] == ["setup-updates", "node-shutdown"]
     setup = row["actions"][0]
     assert setup["setup"] and setup["instead_of"] == "update-now" and setup["url"] == "#/addons/proxmox"
-    assert setup["form"][0]["type"] == "password" and "never kept" in setup["form"][0]["placeholder"]
+    assert setup["form"][0]["type"] == "password" and "Hisho keeps it" in setup["form"][0]["placeholder"]
     assert any("not set up yet (Hisho has not pinned 192.0.2.11's SSH host key yet)" in f for f in row["facts"])
     res = addons.act(px, "Pve1", "node-pve1", "update-now", ctx)
     assert not res["ok"] and res["error"].startswith("Not set up yet") and res["setup"]["id"] == "setup-updates"
@@ -628,3 +628,15 @@ def test_sign_in_once_as_root_sets_up_updates_too(monkeypatch):
     S.user = "root@pam"
     fake.prepare = staticmethod(lambda *a, **k: {"ok": False, "error": "no SSH"})
     assert "offers Set up updates" in provider._prepare_updates(S(), "secret")
+
+
+def test_set_up_keeps_roots_password_when_core_can():
+    import types
+    new = types.SimpleNamespace(prepare=lambda root, a, f, *, password="", by="", keep=False: None)
+    old = types.SimpleNamespace(prepare=lambda root, a, f, *, password="", by="": None)
+    from importlib import util
+    from pathlib import Path
+    spec = util.spec_from_file_location("px_keep", Path(__file__).parents[1] / "provider.py")
+    px = util.module_from_spec(spec)
+    spec.loader.exec_module(px)
+    assert px._keep(new) == {"keep": True} and px._keep(old) == {}

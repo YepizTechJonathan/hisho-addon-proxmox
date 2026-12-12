@@ -327,10 +327,11 @@ def setup_action(entry: str, why: str = "") -> dict[str, Any]:
     return {"id": "setup-updates", "label": "set up updates", "why": why, "title": f"Set up updates for {entry}",
             "submit": "Set up",
             "note": "Hisho pins the server's SSH host key (after checking it is the same machine as this Proxmox page) "
-                    "and puts its own key on root, so it can update the server. Hisho's key is tried first; root's "
-                    "password is needed only if the key isn't there yet. It is used once and not kept.",
+                    "and puts its own key on root, so it can update the server. Hisho's key is tried first, then the "
+                    "root password Hisho keeps. Type root's password only if Hisho asks: Hisho keeps it in its secrets "
+                    "and your password vault, so it can finish this itself next time.",
             "form": [{"name": "password", "label": "root's password (only if Hisho asks)", "type": "password",
-                      "placeholder": "empty first; used once, never kept"}]}
+                      "placeholder": "empty first; Hisho keeps it once it works"}]}
 
 
 def _setup(entries: dict[str, dict[str, Any]], ctx: Any, entry: str) -> dict[str, Any]:
@@ -344,8 +345,14 @@ def _setup(entries: dict[str, dict[str, Any]], ctx: Any, entry: str) -> dict[str
         values = {}
     e = entries[entry]
     res = pu.prepare(os.environ.get("HISHO_ROOT") or "~/Hisho", str(e.get("url") or ""), e.get("fingerprint"),
-                     password=str(values.get("password") or ""), by="dashboard")
+                     password=str(values.get("password") or ""), by="dashboard", **_keep(pu))
     return {**res, "hide_input": True}   # root's password: never in the journal
+
+
+def _keep(pu: Any) -> dict[str, Any]:
+    """Root's password is kept when this Core can (Jonathan, 2026-12-12); an older Core takes it once, as before."""
+    import inspect
+    return {"keep": True} if "keep" in inspect.signature(pu.prepare).parameters else {}
 
 
 def _asleep_item(name: str, busy: dict[str, str]) -> list[dict[str, Any]]:
@@ -622,14 +629,15 @@ def connect(values: dict[str, Any], ctx: Any) -> dict[str, Any]:
         except Exception as again:  # noqa: BLE001
             undone = f"and could not undo what it had made ({again}): {made}"
         raise ConnectError(f"{exc} ({undone})") from None
+    updates = _prepare_updates(s, str(values.get("password") or ""))
     return {"ok": True,
             "entry": {"url": str(values.get("url") or "").strip(),
                       "token_id": got.get("full-tokenid") or f"{user}!{TOKEN}",
                       "token_secret": got["value"], "fingerprint": s.fingerprint, "made": made},
             "message": f"Made user {user}, roles {' and '.join(made['roles'])} and token {TOKEN} on {s.host}: Hisho "
                        "can see and power your VMs and make new machines, nothing more. Nothing that was there "
-                       "before was changed. " + _prepare_updates(s, str(values.get("password") or ""))
-                       + " Your admin password was used once and not kept."}
+                       "before was changed. " + updates
+                       + ("" if "is kept" in updates else " Your admin password was used once and not kept.")}
 
 
 def _prepare_updates(s: AdminSession, password: str) -> str:
@@ -643,7 +651,7 @@ def _prepare_updates(s: AdminSession, password: str) -> str:
                 "root's password.")
     try:
         res = pu.prepare(os.environ.get("HISHO_ROOT") or "~/Hisho", s.host, s.fingerprint, user=s.user,
-                         password=password, by="sign in once")
+                         password=password, by="sign in once", **_keep(pu))
     except Exception as exc:  # noqa: BLE001
         res = {"ok": False, "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
     if res.get("ok"):
