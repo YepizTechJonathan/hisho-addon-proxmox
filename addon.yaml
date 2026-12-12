@@ -1,7 +1,8 @@
 # Proxmox VE integration: one entry per Proxmox server. Shows each server's state and the
 # VMs and containers on it, and starts or shuts them down. Add a server from its dashboard page:
 # Found on your network lists the Proxmox servers it sees; Use this, then Sign in once with an admin
-# (root@pam). Hisho makes its own user hisho-<machine>@pve (roles Hisho-<machine> and HishoCreate-<machine>, see
+# (root@pam). As root it also sets up Hisho's updates (SSH host key pinned, Hisho's key on root; else the card offers
+# "set up updates" in place of "update now"). Hisho makes its own user hisho-<machine>@pve (roles Hisho-<machine> and HishoCreate-<machine>, see
 # provider.ROLES; a name in use gets -2, -3...) and an API token for it; the admin password is used once and not kept.
 # Remove from Proxmox (same admin login once) deletes exactly what Sign in once made (entry field made).
 # Or fill in every field yourself with a token made by hand (Datacenter > Permissions > API Tokens). Hisho tests the connection and remembers
@@ -11,7 +12,7 @@ kind: integration
 secret_rotate: Proxmox > Datacenter > Permissions > API Tokens (remove and add the token again)
 title: Proxmox
 description: Your Proxmox servers, their VMs and containers, with start and shutdown, CPU temperatures, a clean server shutdown, and Hisho's updates for each server with an "update now" button.
-version: 0.7.2
+version: 0.8.0
 you_need:
   - "A Proxmox VE server you can reach from the Core machine"
   - "Its admin login (e.g. root@pam) once, so Hisho can make its own limited user and token (and once more if you remove it); or a Proxmox API token made by hand"
@@ -27,7 +28,7 @@ discover:                  # Found on your network: Proxmox's sign-in page on po
   - {http: "https://{ip}:8006/", match: "Proxmox Virtual Environment", title: "Proxmox at {ip}", fill: {url: "{ip}"}}
 connect:                   # Sign in once: provider.connect makes user hisho-<machine>@pve, its roles and token
   label: Sign in once
-  say: "Hisho signs in once to make its own user (hisho-<this machine>@pve), roles and API token, with only what it needs. It changes nothing that is already there. Your password is not kept."
+  say: "Hisho signs in once to make its own user (hisho-<this machine>@pve), roles and API token, with only what it needs. Signed in as root, it also sets up its updates: it pins the server's SSH host key and puts its own SSH key on root. It changes nothing else that is already there. Your password is not kept."
   form: [url]
   fields: {user: "Admin user (e.g. root@pam)", password: "Admin password"}
 disconnect:                # Remove from Proxmox: provider.disconnect deletes exactly what made lists

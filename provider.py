@@ -309,6 +309,45 @@ def update_action(node: str, busy: dict[str, str], asleep: bool = False) -> dict
                        + " About 15-45 minutes; the weekly Sunday run does the same by itself."}
 
 
+def needs(entries: dict[str, dict[str, Any]], ctx: Any, entry: str, item: str, action: str) -> dict[str, Any] | None:
+    """What "update now" needs first, for Core to offer "set up updates" in its place until it is there (the owner,
+    2026-12-11: Hisho offers no update it hasn't prepared): Hisho's SSH key on the server's root and its SSH host key
+    pinned (``hisho.proxmox_update.ready``, from what Hisho already knows: no network call). None when ready."""
+    if action != "update-now":
+        return None
+    pu = _updates()
+    if pu is None or not hasattr(pu, "ready"):
+        return None
+    why = pu.ready(item.removeprefix("node-"))
+    return None if why is None else setup_action(entry, why)
+
+
+def setup_action(entry: str, why: str = "") -> dict[str, Any]:
+    """Set up updates: the button that prepares "update now" (``hisho.proxmox_update.prepare``)."""
+    return {"id": "setup-updates", "label": "set up updates", "why": why, "title": f"Set up updates for {entry}",
+            "submit": "Set up",
+            "note": "Hisho pins the server's SSH host key (after checking it is the same machine as this Proxmox page) "
+                    "and puts its own key on root, so it can update the server. Hisho's key is tried first; root's "
+                    "password is needed only if the key isn't there yet. It is used once and not kept.",
+            "form": [{"name": "password", "label": "root's password (only if Hisho asks)", "type": "password",
+                      "placeholder": "empty first; used once, never kept"}]}
+
+
+def _setup(entries: dict[str, dict[str, Any]], ctx: Any, entry: str) -> dict[str, Any]:
+    pu = _updates()
+    if pu is None or not hasattr(pu, "prepare"):
+        return {"ok": False, "error": "this Hisho Core can't set up Proxmox updates; update Core first"}
+    raw = str(getattr(ctx, "input", "") or "")
+    try:
+        values = json.loads(raw) if raw.startswith("{") else {}
+    except ValueError:
+        values = {}
+    e = entries[entry]
+    res = pu.prepare(os.environ.get("HISHO_ROOT") or "~/Hisho", str(e.get("url") or ""), e.get("fingerprint"),
+                     password=str(values.get("password") or ""), by="dashboard")
+    return {**res, "hide_input": True}   # root's password: never in the journal
+
+
 def _asleep_item(name: str, busy: dict[str, str]) -> list[dict[str, Any]]:
     """A server whose API doesn't answer (deep sleep, or down): its update line and "update now", if Hisho updates it."""
     facts = update_facts(name, busy)
@@ -388,13 +427,14 @@ def test(entry: dict[str, Any], ctx: Any) -> dict[str, Any]:
 
 
 def act(entries: dict[str, dict[str, Any]], ctx: Any, entry: str, item: str, action: str) -> dict[str, Any]:
-    if action not in ("start", "shutdown", "node-shutdown", "update-now"):
+    if action not in ("start", "shutdown", "node-shutdown", "update-now", "setup-updates"):
         return {"ok": False, "error": f"unknown action {action}"}
+    if action == "setup-updates":
+        return _setup(entries, ctx, entry)
     if action == "update-now":   # before any API call: a sleeping server is woken by the run itself
         pu = _updates()
         if pu is None:
             return {"ok": False, "error": "this Hisho Core can't start a Proxmox update; update Core first"}
-        import os
         return pu.start(os.environ.get("HISHO_ROOT") or "~/Hisho", item.removeprefix("node-"), by="dashboard")
     api = _api(entries[entry], ctx)
     if action == "node-shutdown":
@@ -588,7 +628,27 @@ def connect(values: dict[str, Any], ctx: Any) -> dict[str, Any]:
                       "token_secret": got["value"], "fingerprint": s.fingerprint, "made": made},
             "message": f"Made user {user}, roles {' and '.join(made['roles'])} and token {TOKEN} on {s.host}: Hisho "
                        "can see and power your VMs and make new machines, nothing more. Nothing that was there "
-                       "before was changed. Your admin password was used once and not kept."}
+                       "before was changed. " + _prepare_updates(s, str(values.get("password") or ""))
+                       + " Your admin password was used once and not kept."}
+
+
+def _prepare_updates(s: AdminSession, password: str) -> str:
+    """Sign in once prepares Hisho's updates too, with the same login (root's): host key pinned, Hisho's key on root.
+    Never fails the sign-in: the card offers "set up updates" for anything left. Returns a sentence for the message."""
+    pu = _updates()
+    if pu is None or not hasattr(pu, "prepare"):
+        return ""
+    if s.user.split("@")[0] != "root":
+        return (f"Updates aren't set up yet ({s.user} isn't root): press Set up updates on the server's card with "
+                "root's password.")
+    try:
+        res = pu.prepare(os.environ.get("HISHO_ROOT") or "~/Hisho", s.host, s.fingerprint, user=s.user,
+                         password=password, by="sign in once")
+    except Exception as exc:  # noqa: BLE001
+        res = {"ok": False, "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
+    if res.get("ok"):
+        return res.get("message") or "Updates are set up."
+    return f"Updates aren't set up yet ({res.get('error')}); the server's card offers Set up updates."
 
 
 # ── Remove from Proxmox: delete exactly what Sign in once made ────────────
@@ -659,5 +719,12 @@ def disconnect(entry: dict[str, Any], login: dict[str, Any], ctx: Any) -> dict[s
     s = AdminSession(str(entry.get("url") or ""), str(login.get("user") or ""), str(login.get("password") or ""),
                      pinned=str(entry.get("fingerprint") or "") or None)
     said = _undo(s, made)
+    pu = _updates()
+    if pu is not None and hasattr(pu, "unprepare"):
+        try:
+            key = pu.unprepare(str(entry.get("url") or ""))
+        except Exception as exc:  # noqa: BLE001
+            key = f"Hisho's update key may still be on root ({type(exc).__name__})"
+        said += f"; {key}" if key else ""
     return {"ok": True, "message": f"On {s.host}: {said}. Nothing else was touched. Your admin password was used "
                                    "once and not kept."}

@@ -3,6 +3,8 @@
 import subprocess
 from pathlib import Path
 
+import pytest
+
 from hisho import addon_store, addons
 
 HERE = Path(__file__).resolve().parents[1]
@@ -12,6 +14,21 @@ def ctx_for(addon):
     return addons.Context(addon, resolve=lambda name: f"value-of-{name}")
 
 
+def _provider():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("px_provider", HERE / "provider.py")
+    provider = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(provider)
+    return provider
+
+
+@pytest.fixture(autouse=True)
+def _no_real_ssh(monkeypatch):
+    """Sign in once also sets up updates over SSH: never for real in a test."""
+    monkeypatch.setattr("hisho.proxmox_update.prepare",
+                        lambda *a, **k: {"ok": False, "error": "no SSH in tests"})
+
+
 def test_manifest_is_valid_and_readme_matches(addon):
     assert addons.validate_manifest(addon.manifest) == []
     assert addon_store.readme_problems(HERE) == []
@@ -19,6 +36,7 @@ def test_manifest_is_valid_and_readme_matches(addon):
 
 def test_the_proxmox_integration_lists_vms_and_never_shuts_down_core(fleet, monkeypatch):
     monkeypatch.setattr("hisho.proxmox_update.Deps.active_units", lambda self: [])
+    monkeypatch.setattr("hisho.proxmox_update.ready", lambda name, conf=None: None)   # updates set up
     px = addons.get("proxmox")
     addons.set_entry(px, "pve1", {"url": "https://pve1:8006", "token": "HISHO_PVE1"})
     guests = [{"vmid": 100, "name": "kihon", "status": "running", "type": "qemu", "node": "pve1", "uptime": 7200},
@@ -52,6 +70,7 @@ def test_the_proxmox_integration_lists_vms_and_never_shuts_down_core(fleet, monk
 
 def _thermal_px(fleet, monkeypatch, printed: str, returncode: int = 0):
     monkeypatch.setattr("hisho.proxmox_update.Deps.active_units", lambda self: [])
+    monkeypatch.setattr("hisho.proxmox_update.ready", lambda name, conf=None: None)   # updates set up
     px = addons.get("proxmox")
     addons.set_entry(px, "pve", {"url": "https://pve:8006", "token": "HISHO_PVE", "thermal_ssh": "root@pve"})
     guests = [{"vmid": 521, "name": "TruenasCE", "status": "running", "type": "qemu", "node": "pve", "uptime": 60}]
@@ -184,9 +203,14 @@ def test_the_server_row_shows_hishos_proxmox_updates(fleet, monkeypatch, tmp_pat
     assert ("PDT" in line or "PST" in line) and reboot == "reboot into kernel 7.0.14-25-pve waits on your OK (Approvals)"
 
 
-def _updates_px(fleet, monkeypatch, tmp_path, running=(), answers=True):
+def _updates_px(fleet, monkeypatch, tmp_path, running=(), answers=True, set_up=True):
     from hisho import proxmox_update
     monkeypatch.setenv("HISHO_STATE_DIR", str(tmp_path / "state"))
+    known = tmp_path / "known_hosts_proxmox"
+    monkeypatch.setattr(proxmox_update, "KNOWN_HOSTS", str(known))
+    if set_up:   # what Set up updates leaves: the host key pinned, Hisho's key let in
+        known.write_text("192.0.2.11 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHostKey\n")
+        proxmox_update._set_access("192.0.2.11", ok=True, at=1)
     started = []
     monkeypatch.setattr(proxmox_update.Deps, "active_units", lambda self: list(running))
     monkeypatch.setattr(proxmox_update.Deps, "start_unit",
@@ -557,3 +581,50 @@ def test_a_server_hisho_put_to_sleep_is_asleep_not_a_warning_but_a_crashed_one_s
     addons._summaries["proxmox"] = s
     [item] = [i for i in addons.attention(os.environ["HISHO_ROOT"]) if "does not answer" in i["title"]]
     assert item["entry"] == "Pve1"   # still an item (held by the sleep record) so Hisho sees it come back
+
+
+# ── Hisho offers only what it has prepared (the owner, 2026-12-11) ────────
+
+def test_a_server_not_set_up_offers_set_up_updates_instead_of_update_now(fleet, monkeypatch, tmp_path):
+    """PapaProxmox, added with Sign in once (token only): "update now" stopped at connect. Until Hisho's key is on
+    root and the host key pinned, the card offers Set up updates, and update now is refused even if pressed."""
+    px, ctx, started = _updates_px(fleet, monkeypatch, tmp_path, set_up=False)
+    [sec] = addons.details(px, ctx)
+    row = sec["items"][0]
+    assert [a["id"] for a in row["actions"]] == ["setup-updates", "node-shutdown"]
+    setup = row["actions"][0]
+    assert setup["setup"] and setup["instead_of"] == "update-now" and setup["url"] == "#/addons/proxmox"
+    assert setup["form"][0]["type"] == "password" and "never kept" in setup["form"][0]["placeholder"]
+    assert any("not set up yet (Hisho has not pinned 192.0.2.11's SSH host key yet)" in f for f in row["facts"])
+    res = addons.act(px, "Pve1", "node-pve1", "update-now", ctx)
+    assert not res["ok"] and res["error"].startswith("Not set up yet") and res["setup"]["id"] == "setup-updates"
+    assert started == []
+
+
+def test_set_up_updates_runs_hishos_prepare_with_what_was_typed(fleet, monkeypatch, tmp_path):
+    from hisho import proxmox_update
+    px, ctx, _ = _updates_px(fleet, monkeypatch, tmp_path, set_up=False)
+    got = []
+    monkeypatch.setattr(proxmox_update, "prepare", lambda root, address, fp, **kw: got.append((address, fp, kw))
+                        or {"ok": True, "message": "Updates are set up"})
+    res = addons.act(px, "Pve1", "node-pve1", "setup-updates", ctx, input=json.dumps({"password": "pw"}))
+    assert res["ok"] and got == [("https://192.0.2.11:8006", None, {"password": "pw", "by": "dashboard"})]
+    assert res["hide_input"]   # the typed password is never journaled
+
+
+def test_sign_in_once_as_root_sets_up_updates_too(monkeypatch):
+    provider = _provider()
+    calls = []
+
+    class S:
+        host, fingerprint, user = "192.0.2.20", "AA:BB", "root@pam"
+    fake = type("PU", (), {"prepare": staticmethod(lambda root, address, fp, **kw: calls.append((address, fp, kw))
+                                                   or {"ok": True, "message": "Updates are set up for 192.0.2.20."})})
+    monkeypatch.setattr(provider, "_updates", lambda: fake)
+    assert provider._prepare_updates(S(), "secret") == "Updates are set up for 192.0.2.20."
+    assert calls == [("192.0.2.20", "AA:BB", {"user": "root@pam", "password": "secret", "by": "sign in once"})]
+    S.user = "admin@pve"
+    assert "isn't root" in provider._prepare_updates(S(), "secret") and len(calls) == 1
+    S.user = "root@pam"
+    fake.prepare = staticmethod(lambda *a, **k: {"ok": False, "error": "no SSH"})
+    assert "offers Set up updates" in provider._prepare_updates(S(), "secret")

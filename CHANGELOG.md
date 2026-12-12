@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.0
+
+- Hisho offers "update now" only once it has prepared it (Jonathan, 2026-12-11: "hisho shouldnt offer an update if it
+  doesnt prep it for it"). Until Hisho's SSH key is on the server's root and its SSH host key is pinned, the server's
+  card shows **set up updates** instead, with why; update now pressed anyway (an old card, Home Assistant) is refused.
+  Set up updates tries Hisho's key first and asks for root's password only if the key isn't there yet (used once, not
+  kept, never journaled); the host key is trusted only when that machine shows the web certificate the entry pins.
+- Sign in once as root sets up updates too, with the same login; Remove from Proxmox takes out the key it added.
+- Needs Hisho Core 2026-12-12 (`proxmox_update.ready/prepare`, add-on `needs()`); on an older Core nothing changes.
+
 ## 0.7.2
 
 - A server that is off on purpose (Hisho put it to sleep, it was turned off from Hisho, or you said you turned it off) shows as asleep or off on purpose, with when, instead of "does not answer"; the headline counts those apart from servers that really stopped answering. Needs Hisho with `resting` (Context.resting); on an older Core nothing changes.
