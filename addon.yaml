@@ -12,7 +12,7 @@ kind: integration
 secret_rotate: Proxmox > Datacenter > Permissions > API Tokens (remove and add the token again)
 title: Proxmox
 description: Your Proxmox servers, their VMs and containers, with start and shutdown, CPU temperatures, a clean server shutdown, and Hisho's updates for each server with an "update now" button.
-version: 0.8.1
+version: 0.8.2
 you_need:
   - "A Proxmox VE server you can reach from the Core machine"
   - "Its admin login (e.g. root@pam) once, so Hisho can make its own limited user and token (and once more if you remove it); or a Proxmox API token made by hand"

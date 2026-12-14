@@ -1,12 +1,16 @@
 # Changelog
 
+## 0.8.2
+
+- No change in what it does: the owner's names are out of its comments and notes, so it can go in the Souko disk image.
+
 ## 0.8.1
 
-- Set up updates (and Sign in once as root) keeps root's password once it works, in Hisho's secrets and your password vault, and uses the kept one when Hisho's key has to go back on root; a changed password is asked for again (Jonathan, 2026-12-12, PapaProxmox). Needs Hisho Core with `proxmox_update.prepare(keep=)`; an older Core takes it once, as before.
+- Set up updates (and Sign in once as root) keeps root's password once it works, in Hisho's secrets and your password vault, and uses the kept one when Hisho's key has to go back on root; a changed password is asked for again (the owner, 2026-12-12). Needs Hisho Core with `proxmox_update.prepare(keep=)`; an older Core takes it once, as before.
 
 ## 0.8.0
 
-- Hisho offers "update now" only once it has prepared it (Jonathan, 2026-12-11: "hisho shouldnt offer an update if it
+- Hisho offers "update now" only once it has prepared it (the owner, 2026-12-11: "hisho shouldnt offer an update if it
   doesnt prep it for it"). Until Hisho's SSH key is on the server's root and its SSH host key is pinned, the server's
   card shows **set up updates** instead, with why; update now pressed anyway (an old card, Home Assistant) is refused.
   Set up updates tries Hisho's key first and asks for root's password only if the key isn't there yet (used once, not

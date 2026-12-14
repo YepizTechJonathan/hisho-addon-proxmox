@@ -350,7 +350,7 @@ def _setup(entries: dict[str, dict[str, Any]], ctx: Any, entry: str) -> dict[str
 
 
 def _keep(pu: Any) -> dict[str, Any]:
-    """Root's password is kept when this Core can (Jonathan, 2026-12-12); an older Core takes it once, as before."""
+    """Root's password is kept when this Core can (the owner, 2026-12-12); an older Core takes it once, as before."""
     import inspect
     return {"keep": True} if "keep" in inspect.signature(pu.prepare).parameters else {}
 
