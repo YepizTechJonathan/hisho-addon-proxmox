@@ -571,7 +571,7 @@ def test_a_server_hisho_put_to_sleep_is_asleep_not_a_warning_but_a_crashed_one_s
     s = addons.summarize(px, ctx)   # not answering, nobody meant it: a warning, as before
     assert s["state"] == "down" and s["problems"][0]["title"] == "Proxmox server Pve1 does not answer"
     assert s["headline"].endswith("· 1 not answering")
-    maintenance.mark_asleep(os.environ["HISHO_ROOT"], "pve1", covers=["hashira-ten"], by="hisho idle-sweep")
+    maintenance.mark_asleep(os.environ["HISHO_ROOT"], "pve1", covers=["gpu-worker"], by="hisho idle-sweep")
     s = addons.summarize(px, ctx)
     assert s["state"] == "asleep" and s["problems"] == [] and s["resting"][0]["kind"] == "asleep"
     assert "1 asleep or off on purpose" in s["headline"] and "not answering" not in s["headline"]
